@@ -12,6 +12,7 @@ within-cluster spread; largest exponent (two copies, 1e-8, renormalized every 5 
   python3 scripts/switching_renoise.py --index 397 --tmax 20000      (remote host: numpy, scipy)
   --noise s : sd of the repeated noise (default 1e-10); other values write rn_<index>_n<s>.npz/.json
   --tmax other than 20000 adds _t<tmax> to the names
+  --seed s : seed of the initial deviation and the noise instead of 10000 + index; adds _s<s> to the names (2026-12-13)
   --states : also saves the full state (before the noise) every 10 time units, rn_<...>_states_z.npy, and adds _states
              to the names (same trajectory as without the option)
 """
@@ -33,12 +34,12 @@ def labels(z, n, th):
     return connected_components(d < th, directed=False)
 
 
-def run(index, tmax, noise=1e-10, states=False):
+def run(index, tmax, noise=1e-10, states=False, seed=None):
     r = json.loads((D / "selected.json").read_text())[index]
     e, K = r["eps"], r["K"]
     z0 = np.load(D / f"sw_{index:04d}.npz")["final"]
     n = z0.size // 2
-    rng = np.random.default_rng(10_000 + index)
+    rng = np.random.default_rng(10_000 + index if seed is None else seed)
     zA = z0 + rng.normal(0, 1e-6, z0.size)
     g = rng.standard_normal(z0.size)
     zB = zA + D0 * g / np.linalg.norm(g)
@@ -85,6 +86,8 @@ def run(index, tmax, noise=1e-10, states=False):
         if (u + 1) % 1000 == 0:
             lyap.append([u + 1, lsum / (u + 1)])
     tag = f"rn_{index:04d}" + ("" if noise == 1e-10 else f"_n{noise:.0e}") + ("" if tmax == 20000 else f"_t{int(tmax)}")
+    if seed is not None:  # 2026-12-13 (paper123): independent noise sequences; default seed unchanged
+        tag += f"_s{seed}"
     if states:
         tag += "_states"
         np.save(D / f"{tag}_z.npy", rec)
@@ -106,8 +109,10 @@ def main():
     ap.add_argument("--tmax", type=float, default=20000.)
     ap.add_argument("--noise", type=float, default=1e-10)
     ap.add_argument("--states", action="store_true")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="seed of the initial deviation and the noise (default 10000 + index; given: _s<seed> in the names)")
     a = ap.parse_args()
-    run(a.index, a.tmax, a.noise, a.states)
+    run(a.index, a.tmax, a.noise, a.states, a.seed)
 
 
 if __name__ == "__main__":
